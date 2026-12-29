@@ -96,6 +96,7 @@ main{overflow-x:clip}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:50px;padding:0 28px;border-radius:999px;font:600 16px "Public Sans",sans-serif;letter-spacing:.02em;text-decoration:none;cursor:pointer;transition:background .25s,color .25s,transform .25s,box-shadow .25s;border:2px solid transparent}
 .pill:hover{transform:translateY(-2px)}
 .pill .ico{width:20px;height:20px}
+.mag-in{display:inline-flex;align-items:center;justify-content:center;gap:inherit}
 .pill-blue{background:var(--blue);color:#fff;text-transform:uppercase;font-size:15px}
 .pill-blue:hover{background:#155BB0;color:#fff;box-shadow:0 12px 24px -12px rgba(28,109,208,.8)}
 .pill-green{background:var(--green);color:#fff;border-color:#fff;text-transform:uppercase;font-size:18px;height:62px;padding:0 30px;box-shadow:0 10px 26px -10px rgba(0,0,0,.5)}
@@ -439,7 +440,7 @@ main{overflow-x:clip}
   .tb-in{height:38px;gap:10px}
   .tb-slider{height:38px}
   .topbar{font-size:13px}
-  .tb-wa span,.tb-dots{display:none}
+  .tb-wa span:not(.mag-in),.tb-dots{display:none}
   .t-lg{display:none}
   .t-sh{display:inline}
   .tb-wa{width:30px;padding:0;justify-content:center}
@@ -560,7 +561,7 @@ main{overflow-x:clip}
       </ul>
     </div>
     <div class="tb-dots" id="tb-dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
-    <a class="tb-wa" href="https://wa.me/62881023539243?text=Halo%2C%20saya%20ingin%20konsultasi%20terkait%20grouting." target="_blank" rel="noopener" aria-label="Chat WhatsApp 0881-0235-39243"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat WhatsApp</span></a>
+    <a class="tb-wa" data-mag-y="2" href="https://wa.me/62881023539243?text=Halo%2C%20saya%20ingin%20konsultasi%20terkait%20grouting." target="_blank" rel="noopener" aria-label="Chat WhatsApp 0881-0235-39243"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat WhatsApp</span></a>
   </div>
 </div>
 
@@ -1174,6 +1175,60 @@ main{overflow-x:clip}
     if (e.key === "ArrowLeft") { e.preventDefault(); lbShow(li - 1); }
     if (e.key === "ArrowRight") { e.preventDefault(); lbShow(li + 1); }
   });
+})();
+/* Magnetic buttons: the main buttons lean toward the mouse and spring back when it leaves.
+   Mouse only; off on touch screens and when the visitor asks for reduced motion. */
+(function () {
+  if (!window.matchMedia || !matchMedia("(hover:hover) and (pointer:fine)").matches) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var K = 0.14, D = 0.68, PULL = 0.35, INNER = 0.5;
+  var items = Array.prototype.map.call(document.querySelectorAll(".pill, .tb-wa, .float a"), function (el) {
+    var inner = document.createElement("span");
+    inner.className = "mag-in";
+    while (el.firstChild) inner.appendChild(el.firstChild);
+    el.appendChild(inner);
+    return { el: el, inner: inner, slide: el.closest(".slide"), my: +el.getAttribute("data-mag-y") || 0, x: 0, y: 0, vx: 0, vy: 0 };
+  });
+  if (!items.length) return;
+  var px = -1e4, py = -1e4, running = false, last = 0;
+  function cap(v, m) { return v > m ? m : v < -m ? -m : v; }
+  function kick() { if (!running) { running = true; last = 0; requestAnimationFrame(tick); } }
+  function tick(t) {
+    var steps = last ? Math.max(1, Math.min(4, Math.round((t - last) / 16.7))) : 1, moving = false;
+    last = t;
+    items.forEach(function (it) {
+      var tx = 0, ty = 0, r = it.el.getBoundingClientRect(), w = r.width, h = r.height;
+      if (w && h && !(it.slide && !it.slide.classList.contains("on"))) {
+        var pad = Math.max(24, Math.min(56, h * 0.8));
+        var dx = px - (r.left - it.x + w / 2), dy = py - (r.top - it.y + h / 2);
+        if (Math.abs(dx) < w / 2 + pad && Math.abs(dy) < h / 2 + pad) {
+          tx = cap(dx * PULL, Math.min(16, h * 0.3 + 4));
+          ty = cap(dy * PULL, it.my || Math.min(12, h * 0.2));
+        }
+      }
+      for (var i = 0; i < steps; i++) {
+        it.vx = (it.vx + (tx - it.x) * K) * D; it.vy = (it.vy + (ty - it.y) * K) * D;
+        it.x += it.vx; it.y += it.vy;
+      }
+      if (Math.abs(tx - it.x) < 0.05 && Math.abs(ty - it.y) < 0.05 && Math.abs(it.vx) < 0.05 && Math.abs(it.vy) < 0.05) {
+        it.x = tx; it.y = ty; it.vx = it.vy = 0;
+      } else moving = true;
+      var rest = !it.x && !it.y;
+      it.el.style.translate = rest ? "" : it.x.toFixed(2) + "px " + it.y.toFixed(2) + "px";
+      it.inner.style.translate = rest ? "" : (it.x * INNER).toFixed(2) + "px " + (it.y * INNER).toFixed(2) + "px";
+    });
+    if (moving) requestAnimationFrame(tick); else running = false;
+  }
+  addEventListener("pointermove", function (e) {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    px = e.clientX; py = e.clientY; kick();
+  }, { passive: true });
+  document.addEventListener("mouseout", function (e) { if (!e.relatedTarget) { px = py = -1e4; kick(); } });
+  addEventListener("scroll", kick, { passive: true });
+  document.querySelectorAll(".slide").forEach(function (sl) {
+    new MutationObserver(kick).observe(sl, { attributes: true, attributeFilter: ["class"] });
+  });
+  addEventListener("blur", function () { px = py = -1e4; kick(); });
 })();
 </script>
 </body>
